@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Staff Command Center Pro</title>
+    <!-- Tailwind CSS per lo stile -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React, ReactDOM e Babel per far funzionare la logica direttamente nel browser -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Font professionale -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* CSS INTEGRATO */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        /* Scrollbar personalizzata */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Animazioni */
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(8px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+        
+        .task-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Textarea auto-resize style */
+        .auto-expand {
+            min-height: 56px;
+            resize: none;
+            overflow-y: hidden;
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        /* JAVASCRIPT / LOGICA REACT INTEGRATA */
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- 1. COSTANTI INIZIALI ---
+        const INITIAL_SECTIONS = [
+            { id: 'section_a', title: 'Sez. Autotrasporti', nucleiIds: ['a1', 'a2', 'a3'] },
+            { id: 'section_b', title: 'Sez. Rifornimenti M.A.', nucleiIds: ['b1', 'b2', 'b3', 'b4', 'b5'] },
+            { id: 'personal_section', title: 'Personale', nucleiIds: ['personal'] },
+        ];
+
+        const INITIAL_NUCLEI_DATA = {
+            a1: { id: 'a1', name: 'Impiego Mezzi e Personale', tasks: [], notes: "" },
+            a2: { id: 'a2', name: 'Nucleo Tecnico', tasks: [], notes: "" },
+            a3: { id: 'a3', name: 'Officina', tasks: [], notes: "" },
+            b1: { id: 'b1', name: 'Supporto di Base', tasks: [], notes: "" },
+            b2: { id: 'b2', name: 'Gestione Rifiuti', tasks: [], notes: "" },
+            b3: { id: 'b3', name: 'Contabilità', tasks: [], notes: "" },
+            b4: { id: 'b4', name: 'Deposito carbo-ossigeno', tasks: [], notes: "" },
+            b5: { id: 'b5', name: 'Vestiario ed equipaggiamento', tasks: [], notes: "" },
+            personal: { id: 'personal', name: 'Promemoria privati', tasks: [], notes: "" },
+        };
+
+        const STORAGE_KEY = 'staff_command_center_pro_v8';
+
+        // Utility per ID univoci
+        const generateId = (prefix = 'task') => prefix + '-' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
+
+        // --- 2. COMPONENTI MINORI ---
+
+        const BackupActions = ({ data, onImport }) => {
+            const fileInputRef = useRef(null);
+            const handleExport = () => {
+                try {
+                    const today = new Date();
+                    const dateStr = today.toLocaleDateString('it-IT').replace(/\//g, '-');
+                    const fileName = `Backup_StaffCenter_${dateStr}.json`;
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url; link.download = fileName;
+                    document.body.appendChild(link); link.click();
+                    document.body.removeChild(link); URL.revokeObjectURL(url);
+                } catch (err) { alert("Errore durante l'esportazione: " + err.message); }
+            };
+
+            const handleFileChange = (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const json = JSON.parse(event.target.result);
+                        if (!json.nuclei || !json.sections) throw new Error("Formato backup non valido");
+                        if (confirm("Sovrascrivere tutti i dati correnti con questo backup? L'operazione non è annullabile.")) {
+                            onImport(json);
+                        }
+                    } catch (err) { alert("Errore caricamento file: " + err.message); }
+                    finally { e.target.value = ''; }
+                };
+                reader.readAsText(file);
+            };
+
+            return (
+                <div className="grid grid-cols-2 gap-2">
+                    <button onClick={handleExport} className="flex flex-col items-center p-2 bg-slate-700/50 hover:bg-slate-700 text-slate-300 rounded-lg transition-all border border-slate-600/30">
+                        <svg className="w-4 h-4 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                        <span className="text-[9px] font-bold uppercase">Esporta</span>
+                    </button>
+                    <button onClick={() => fileInputRef.current.click()} className="flex flex-col items-center p-2 bg-indigo-600/20 hover:bg-indigo-600 text-indigo-400 hover:text-white rounded-lg transition-all border border-indigo-500/20">
+                        <svg className="w-4 h-4 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                        <span className="text-[9px] font-bold uppercase">Importa</span>
+                    </button>
+                    <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".json" />
+                </div>
+            );
+        };
+
+        const TaskItem = ({ task, onToggle, onDelete, onEdit }) => {
+            const [isEditing, setIsEditing] = useState(false);
+            const [editedText, setEditedText] = useState(task.text);
+            const editRef = useRef(null);
+
+            useEffect(() => {
+                if (isEditing && editRef.current) {
+                    editRef.current.focus();
+                    editRef.current.style.height = 'auto';
+                    editRef.current.style.height = editRef.current.scrollHeight + 'px';
+                }
+            }, [isEditing]);
+
+            const handleSave = () => {
+                if (editedText.trim()) { onEdit(task.id, editedText.trim()); setIsEditing(false); }
+            };
+
+            const dateObj = new Date(task.createdAt);
+            const timeStr = dateObj.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' -');
+
+            return (
+                <div className={`task-card flex items-start p-4 bg-white rounded-xl border transition-all hover:shadow-sm animate-fade-in ${task.isUrgent && !task.isCompleted ? 'border-red-100 bg-red-50/20' : 'border-slate-100'} ${task.isCompleted ? 'opacity-80 grayscale-[0.2]' : ''}`}>
+                    <button onClick={() => onToggle(task.id, 'isCompleted')} className={`mt-1 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-colors shrink-0 ${task.isCompleted ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300 hover:border-indigo-400'}`}>
+                        {task.isCompleted && <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
+                    </button>
+                    <div className="ml-4 flex-1 min-w-0">
+                        {isEditing ? (
+                            <div className="space-y-2">
+                                <textarea ref={editRef} value={editedText} onChange={(e) => { setEditedText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }} className="w-full bg-slate-50 border border-indigo-300 rounded-lg p-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 resize-none overflow-hidden" />
+                                <div className="flex space-x-2">
+                                    <button onClick={handleSave} className="px-3 py-1 bg-indigo-600 text-white text-xs font-bold rounded-md hover:bg-indigo-700">Salva</button>
+                                    <button onClick={() => { setIsEditing(false); setEditedText(task.text); }} className="px-3 py-1 bg-slate-200 text-slate-600 text-xs font-bold rounded-md hover:bg-slate-300">Annulla</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <p className={`text-slate-800 font-medium break-words whitespace-pre-wrap ${task.isCompleted ? 'line-through text-slate-400' : ''}`}>{task.text}</p>
+                                <div className="flex items-center mt-1 space-x-3">
+                                    <span className="text-[10px] text-slate-400 font-mono">{timeStr}</span>
+                                    {task.isUrgent && <span className="text-[9px] font-bold text-red-600 bg-red-100 px-1.5 py-0.5 rounded uppercase tracking-wider">Urgente</span>}
+                                    {task.isStarred && <span className="text-[9px] font-bold text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded uppercase tracking-wider">In Evidenza</span>}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                    <div className="flex items-center space-x-1 transition-opacity ml-4 shrink-0 mt-0.5">
+                        <button onClick={() => setIsEditing(!isEditing)} className="p-2 rounded-lg text-slate-400 hover:bg-slate-50 hover:text-indigo-500 transition-colors" title="Modifica"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
+                        <button onClick={() => !task.isCompleted && onToggle(task.id, 'isUrgent')} disabled={task.isCompleted} className={`p-2 rounded-lg transition-colors ${task.isUrgent ? 'text-red-500 bg-red-50' : 'text-slate-400'} ${task.isCompleted ? 'opacity-30 cursor-not-allowed' : 'hover:bg-slate-50 hover:text-red-400'}`} title={task.isCompleted ? "Non disponibile per task completati" : "Urgente"}><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg></button>
+                        <button onClick={() => onToggle(task.id, 'isStarred')} className={`p-2 rounded-lg transition-colors ${task.isStarred ? 'text-amber-500 bg-amber-50' : 'text-slate-400 hover:bg-slate-50 hover:text-amber-400'}`} title="In evidenza"><svg className={`w-5 h-5 ${task.isStarred ? 'fill-current' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg></button>
+                        <button onClick={() => onDelete(task.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- 3. VISTA IMPOSTAZIONI ---
+
+        const SettingsView = ({ sections, nuclei, onUpdateSections, onUpdateNuclei }) => {
+            const [newSectionTitle, setNewSectionTitle] = useState('');
+
+            const addSection = () => {
+                if (!newSectionTitle.trim()) return;
+                const newSec = { id: generateId('sec'), title: newSectionTitle.trim(), nucleiIds: [] };
+                onUpdateSections([...sections, newSec]);
+                setNewSectionTitle('');
+            };
+
+            const removeSection = (sid) => {
+                if (confirm("Vuoi eliminare questa sezione? I nuclei contenuti non verranno cancellati dai dati globali ma non saranno più visibili in questa sezione.")) {
+                    onUpdateSections(sections.filter(s => s.id !== sid));
+                }
+            };
+
+            const addNucleo = (sid) => {
+                const name = prompt("Inserisci il nome del nuovo nucleo:");
+                if (!name) return;
+                const nid = generateId('nuc');
+                const newNuc = { id: nid, name, tasks: [], notes: "" };
+                onUpdateNuclei({ ...nuclei, [nid]: newNuc });
+                onUpdateSections(sections.map(s => s.id === sid ? { ...s, nucleiIds: [...s.nucleiIds, nid] } : s));
+            };
+
+            const renameSection = (sid) => {
+                const s = sections.find(x => x.id === sid);
+                const newTitle = prompt("Rinomina sezione:", s.title);
+                if (newTitle && newTitle.trim()) {
+                    onUpdateSections(sections.map(x => x.id === sid ? { ...x, title: newTitle.trim() } : x));
+                }
+            };
+
+            const renameNucleo = (nid) => {
+                const n = nuclei[nid];
+                const newName = prompt("Rinomina nucleo:", n.name);
+                if (newName && newName.trim()) {
+                    onUpdateNuclei({ ...nuclei, [nid]: { ...n, name: newName.trim() } });
+                }
+            };
+
+            const removeNucleoFromSection = (sid, nid) => {
+                if (confirm("Rimuovere questo nucleo dalla sezione? I dati del nucleo rimarranno archiviati.")) {
+                    onUpdateSections(sections.map(s => s.id === sid ? { ...s, nucleiIds: s.nucleiIds.filter(id => id !== nid) } : s));
+                }
+            };
+
+            return (
+                <div className="max-w-4xl mx-auto p-8 space-y-8 h-full overflow-y-auto pb-24 animate-fade-in">
+                    <div className="flex items-center justify-end mb-6">
+                        <div className="flex space-x-2">
+                            <input value={newSectionTitle} onChange={e => setNewSectionTitle(e.target.value)} placeholder="Nuova Sezione..." className="px-4 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+                            <button onClick={addSection} className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700">Aggiungi Sezione</button>
+                        </div>
+                    </div>
+
+                    <div className="space-y-6">
+                        {sections.map(sec => (
+                            <div key={sec.id} className="bg-white border-2 border-slate-100 rounded-2xl p-6 shadow-sm">
+                                <div className="flex items-center justify-between mb-4">
+                                    <div className="flex items-center space-x-3">
+                                        <h3 className="text-lg font-bold text-slate-700">{sec.title}</h3>
+                                        <button onClick={() => renameSection(sec.id)} className="text-slate-400 hover:text-indigo-500"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
+                                    </div>
+                                    <div className="flex space-x-2">
+                                        <button onClick={() => addNucleo(sec.id)} className="text-xs font-bold text-indigo-600 hover:bg-indigo-50 px-3 py-1 rounded-lg transition-colors border border-indigo-100">Aggiungi</button>
+                                        <button onClick={() => removeSection(sec.id)} className="text-xs font-bold text-red-500 hover:bg-red-50 px-3 py-1 rounded-lg transition-colors border border-red-100">Elimina</button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {sec.nucleiIds.map(nid => (
+                                        <div key={nid} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 group">
+                                            <span className="text-sm font-medium text-slate-600 truncate">{nuclei[nid]?.name || 'Nucleo non trovato'}</span>
+                                            <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <button onClick={() => renameNucleo(nid)} className="p-1.5 hover:text-indigo-600"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
+                                                <button onClick={() => removeNucleoFromSection(sec.id, nid)} className="p-1.5 hover:text-red-500"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- 4. COMPONENTI PRINCIPALI ---
+
+        const Sidebar = ({ sections, nuclei, activeId, onSelect, onImport, appState, currentView, onSetView }) => {
+            const lastTaskTime = useMemo(() => {
+                let max = 0;
+                Object.values(nuclei).forEach(n => { n.tasks.forEach(t => { if (t.createdAt > max) max = t.createdAt; }); });
+                if (max === 0) return "Nessun task";
+                const d = new Date(max);
+                return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' -');
+            }, [nuclei]);
+
+            return (
+                <aside className="w-72 bg-slate-900 text-slate-300 flex flex-col border-r border-slate-800 shadow-2xl shrink-0 h-screen">
+                    <div className="p-6 flex-1 overflow-y-auto">
+                        <div className="flex items-start justify-between mb-10 px-3">
+                            <div className="flex flex-col cursor-pointer" onClick={() => onSetView('board')}>
+                                <span className="text-white font-bold text-base uppercase leading-tight">Staff Command</span>
+                                <span className="text-indigo-400 font-medium text-[11px] tracking-[0.25em] uppercase mt-1">Center Pro</span>
+                            </div>
+                            <button 
+                                onClick={() => onSetView(currentView === 'settings' ? 'board' : 'settings')}
+                                className={`p-2 rounded-xl transition-all ${currentView === 'settings' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20 scale-110' : 'text-slate-500 hover:bg-slate-800 hover:text-indigo-400'}`}
+                                title="Impostazioni"
+                            >
+                                <svg className={`w-5 h-5 ${currentView === 'settings' ? 'animate-[spin_4s_linear_infinite]' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <nav className="space-y-8">
+                            {sections.map(sec => (
+                                <div key={sec.id}>
+                                    <h3 className="text-[10px] uppercase font-bold tracking-widest text-slate-500 mb-4 px-3">{sec.title}</h3>
+                                    <ul className="space-y-1">
+                                        {sec.nucleiIds.map(id => {
+                                            const n = nuclei[id]; if (!n) return null;
+                                            const activeTasks = n.tasks.filter(t => !t.isCompleted || t.isStarred);
+                                            const count = activeTasks.length;
+                                            const hasUrgent = activeTasks.some(t => t.isUrgent);
+                                            const hasStarred = activeTasks.some(t => t.isStarred);
+                                            return (
+                                                <li key={id}>
+                                                    <button onClick={() => { onSelect(id); onSetView('board'); }} className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-all ${activeId === id && currentView === 'board' ? 'bg-slate-800 text-white font-semibold shadow-inner' : 'hover:bg-slate-800/50 hover:text-slate-100'}`}>
+                                                        <span className="truncate">{n.name}</span>
+                                                        <div className="flex items-center space-x-2 shrink-0 ml-2">
+                                                            {hasStarred && <svg className="w-3.5 h-3.5 text-amber-500 fill-current" viewBox="0 0 20 20" fill="currentColor"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>}
+                                                            {hasUrgent && <span className="w-2.5 h-2.5 bg-red-500 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span>}
+                                                            {count > 0 && <span className="flex items-center justify-center w-5 h-5 text-[9px] font-medium rounded-full border border-white/20 text-white/50">{count}</span>}
+                                                        </div>
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </div>
+                            ))}
+                        </nav>
+                    </div>
+                    <div className="p-4 bg-slate-900/80 border-t border-slate-800">
+                        <div className="mb-4 text-[10px] text-slate-500 font-mono uppercase tracking-widest text-center px-2">Gestione Sistema</div>
+                        <div className="mb-4 px-2 py-3 bg-slate-800/40 rounded-lg border border-slate-700/30">
+                            <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mb-1">Ultimo task inserito</div>
+                            <div className="text-[10px] text-slate-300 font-mono font-medium">{lastTaskTime}</div>
+                        </div>
+                        <BackupActions data={appState} onImport={onImport} />
+                    </div>
+                </aside>
+            );
+        };
+
+        const TaskBoard = ({ nucleo, onAddTask, onToggle, onDelete, onEdit, onUpdateNotes }) => {
+            const [val, setVal] = useState('');
+            const textareaRef = useRef(null);
+            const notesRef = useRef(null);
+
+            const sub = (e) => { 
+                e.preventDefault(); 
+                if(val.trim()){ onAddTask(val.trim()); setVal(''); if(textareaRef.current) textareaRef.current.style.height = 'auto'; } 
+            };
+
+            const handleTextareaChange = (e) => { setVal(e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; };
+            const handleKeyDown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sub(e); } };
+            
+            const sortedActive = [...nucleo.tasks].filter(t => !t.isCompleted || t.isStarred).sort((a, b) => {
+                if (a.isStarred && !b.isStarred) return -1;
+                if (!a.isStarred && b.isStarred) return 1;
+                if (a.isUrgent && !b.isUrgent) return -1;
+                if (!a.isUrgent && b.isUrgent) return 1;
+                return b.createdAt - a.createdAt;
+            });
+            const done = nucleo.tasks.filter(t => t.isCompleted && !t.isStarred);
+
+            return (
+                <div className="max-w-4xl mx-auto p-8 space-y-10 h-full overflow-y-auto pb-24 animate-fade-in">
+                    <div className="space-y-2">
+                        <form onSubmit={sub} className="relative bg-white border-2 border-slate-200 rounded-2xl shadow-sm focus-within:border-indigo-500 transition-all p-2 pr-24 min-h-[56px] flex items-center">
+                            <textarea ref={textareaRef} rows="1" value={val} onChange={handleTextareaChange} onKeyDown={handleKeyDown} placeholder="Cosa bisogna fare? (a capo con Shift+Enter)" className="flex-1 bg-transparent border-none px-4 text-lg focus:outline-none resize-none overflow-hidden py-2" />
+                            <button type="submit" className="absolute right-2 top-1/2 -translate-y-1/2 h-10 px-4 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 active:scale-95 transition-all">Aggiungi</button>
+                        </form>
+                    </div>
+                    <div className="space-y-8">
+                        <div>
+                            <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-widest px-1">In Corso</h4>
+                            {sortedActive.length > 0 ? (
+                                <div className="space-y-2">{sortedActive.map(t => <TaskItem key={t.id} task={t} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)}</div>
+                            ) : (
+                                <div className="text-center py-10 text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl"><p className="italic text-xs">Nessuna attività in corso.</p></div>
+                            )}
+                        </div>
+                        {done.length > 0 && (
+                            <div className="pt-6 border-t border-slate-200">
+                                <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-widest px-1">Completati</h4>
+                                <div className="space-y-2">{done.map(t => <TaskItem key={t.id} task={t} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)}</div>
+                            </div>
+                        )}
+                    </div>
+                    <div className="pt-8 border-t border-slate-200">
+                        <div className="flex items-center space-x-2 mb-4">
+                            <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em]">Note</h3>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                            <textarea ref={notesRef} value={nucleo.notes || ""} onChange={(e) => { onUpdateNotes(nucleo.id, e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }} placeholder="Aggiungi qui le tue note..." className="w-full bg-transparent border-none text-slate-700 placeholder-slate-300 focus:outline-none resize-none overflow-hidden min-h-[100px] text-sm leading-relaxed" onFocus={(e) => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }} />
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [state, setState] = useState(() => {
+                const s = localStorage.getItem(STORAGE_KEY);
+                if (s) {
+                    try {
+                        const p = JSON.parse(s);
+                        return { 
+                            ...p, 
+                            view: 'board' // Resetta sempre sulla board all'avvio
+                        };
+                    } catch(e) { console.error("Errore caricamento dati locali:", e); }
+                }
+                return { nuclei: INITIAL_NUCLEI_DATA, sections: INITIAL_SECTIONS, activeNucleoId: 'a1', view: 'board' };
+            });
+
+            useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }, [state]);
+
+            const addTask = (txt) => {
+                const t = { id: generateId(), text: txt, isUrgent: false, isCompleted: false, isStarred: false, createdAt: Date.now() };
+                setState(p => { const n = p.nuclei[p.activeNucleoId]; return { ...p, nuclei: { ...p.nuclei, [p.activeNucleoId]: { ...n, tasks: [t, ...n.tasks] } } }; });
+            };
+
+            const toggle = (tid, prop) => {
+                setState(p => {
+                    const n = p.nuclei[p.activeNucleoId];
+                    const ts = n.tasks.map(t => { if (t.id === tid) { if (prop === 'isUrgent' && t.isCompleted) return t; const newValue = !t[prop]; let updatedTask = { ...t, [prop]: newValue }; if (prop === 'isCompleted' && newValue === true) updatedTask.isUrgent = false; return updatedTask; } return t; });
+                    return { ...p, nuclei: { ...p.nuclei, [p.activeNucleoId]: { ...n, tasks: ts } } };
+                });
+            };
+
+            const del = (tid) => { setState(p => { const n = p.nuclei[p.activeNucleoId]; return { ...p, nuclei: { ...p.nuclei, [p.activeNucleoId]: { ...n, tasks: n.tasks.filter(t => t.id !== tid) } } }; }); };
+            const edit = (tid, newText) => { setState(p => { const n = p.nuclei[p.activeNucleoId]; const ts = n.tasks.map(t => t.id === tid ? { ...t, text: newText } : t); return { ...p, nuclei: { ...p.nuclei, [p.activeNucleoId]: { ...n, tasks: ts } } }; }); };
+            const updateNotes = (nid, txt) => { setState(p => ({ ...p, nuclei: { ...p.nuclei, [nid]: { ...p.nuclei[nid], notes: txt } } })); };
+            const importBackup = (data) => { if (data && data.nuclei) { setState({ ...data, view: 'board' }); alert("Backup importato con successo!"); } };
+
+            return (
+                <div className="flex h-screen w-full bg-slate-50">
+                    <Sidebar 
+                        sections={state.sections}
+                        nuclei={state.nuclei} 
+                        activeId={state.activeNucleoId} 
+                        onSelect={id => setState(p=>({...p, activeNucleoId:id}))} 
+                        onImport={importBackup} 
+                        appState={state}
+                        currentView={state.view}
+                        onSetView={v => setState(p=>({...p, view: v}))}
+                    />
+                    <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                        <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between shrink-0 shadow-sm z-10">
+                            <h2 className="text-xl font-bold text-slate-800 truncate pr-1">
+                                {state.view === 'settings' ? 'Impostazioni' : state.nuclei[state.activeNucleoId]?.name}
+                            </h2>
+                            {state.view === 'board' && state.activeNucleoId === 'personal' && (
+                                <span className="shrink-0 bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">Area Privata</span>
+                            )}
+                        </header>
+                        <div className="flex-1 overflow-hidden">
+                            {state.view === 'settings' ? (
+                                <SettingsView 
+                                    sections={state.sections} 
+                                    nuclei={state.nuclei} 
+                                    onUpdateSections={s => setState(p => ({ ...p, sections: s }))} 
+                                    onUpdateNuclei={n => setState(p => ({ ...p, nuclei: n }))} 
+                                />
+                            ) : (
+                                <TaskBoard 
+                                    nucleo={state.nuclei[state.activeNucleoId]} 
+                                    onAddTask={addTask} 
+                                    onToggle={toggle} 
+                                    onDelete={del} 
+                                    onEdit={edit}
+                                    onUpdateNotes={updateNotes}
+                                />
+                            )}
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
